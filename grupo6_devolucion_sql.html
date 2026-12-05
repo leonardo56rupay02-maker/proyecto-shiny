@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grupo 6 - Registro de una Devolución (SQLite)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: #0f172a; color: #f8fafc; overflow: hidden; height: 100vh; display: flex; flex-direction: column; }
+  .slide { display: none; flex: 1; padding: 48px 64px; flex-direction: column; justify-content: center; position: relative; }
+  .slide.active { display: flex; }
+  .badge { position: absolute; top: 28px; right: 40px; padding: 8px 18px; border-radius: 999px; font-weight: 700; font-size: 0.95rem; letter-spacing: 0.5px; }
+  .miembro-a { background: #1d4ed8; color: #dbeafe; }
+  .miembro-b { background: #047857; color: #d1fae5; }
+  .miembro-c { background: #b45309; color: #fef3c7; }
+  .slide-num { position: absolute; bottom: 24px; right: 40px; color: #94a3b8; font-size: 0.95rem; }
+  h1 { font-size: 2.8rem; color: #38bdf8; margin-bottom: 16px; }
+  h2 { font-size: 2.1rem; color: #38bdf8; margin-bottom: 24px; border-bottom: 2px solid #1e293b; padding-bottom: 10px; }
+  p, li { font-size: 1.25rem; line-height: 1.6; color: #e2e8f0; margin-bottom: 12px; }
+  ul { margin-left: 28px; }
+  pre { background: #1e293b; border-left: 4px solid #38bdf8; padding: 18px 22px; border-radius: 8px; font-family: 'Consolas', monospace; font-size: 1.05rem; color: #a5f3fc; overflow-x: auto; margin: 16px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 1.1rem; }
+  th, td { border: 1px solid #334155; padding: 12px 16px; text-align: left; }
+  th { background: #1e293b; color: #38bdf8; }
+  .card-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; }
+  .card { background: #1e293b; padding: 24px; border-radius: 12px; border-top: 4px solid #38bdf8; }
+  .card h3 { color: #7dd3fc; margin-bottom: 10px; font-size: 1.3rem; }
+  .controls { background: #020617; padding: 12px 40px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #1e293b; }
+  button { background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 8px 18px; border-radius: 6px; cursor: pointer; font-size: 1rem; }
+  button:hover { background: #38bdf8; color: #0f172a; font-weight: bold; }
+  .highlight { color: #4ade80; font-weight: bold; }
+  .warn { color: #fbbf24; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="slide active">
+  <span class="badge miembro-a">MIEMBRO A</span>
+  <h1>GRUPO 6: REGISTRO DE UNA DEVOLUCIÓN</h1>
+  <p style="font-size: 1.5rem; color: #94a3b8;">Actividad Práctica de SQL con SQLite — Transacciones y Control con ROLLBACK</p>
+  <div class="card-grid" style="margin-top: 40px;">
+    <div class="card"><h3>Miembro A</h3><p>Introducción, escenario base e identificación del préstamo activo (Diapositivas 1–4).</p></div>
+    <div class="card" style="border-color:#10b981;"><h3>Miembro B</h3><p>Ejecución de transacción, validación con changes() y aumento de stock (Diapositivas 5–6).</p></div>
+    <div class="card" style="border-color:#f59e0b;"><h3>Miembro C</h3><p>Diagnóstico SQLite vs SQL Server, ROLLBACK, conclusiones y App Shiny (Diapositivas 7–10).</p></div>
+  </div>
+  <span class="slide-num">Diapositiva 1 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-a">MIEMBRO A</span>
+  <h2>Objetivo y Estructura de la Práctica</h2>
+  <p>Simular de forma segura la devolución de un libro en un sistema de biblioteca garantizando la integridad entre tablas y comprobando que <strong>ROLLBACK</strong> restaura los datos iniciales.</p>
+  <div class="card-grid">
+    <div class="card"><h3>1. Identificar</h3><p>Consultar el préstamo 1 y confirmar que está <strong>Activo</strong> (<code>fecha_devolucion IS NULL</code>).</p></div>
+    <div class="card"><h3>2. Transacción</h3><p>Actualizar la fecha a <code>2026-11-20</code>, validar 1 fila afectada y sumar +1 al libro 101.</p></div>
+    <div class="card"><h3>3. Revertir</h3><p>Ejecutar <code>ROLLBACK</code> y comprobar que el libro vuelve a 2 ejemplares disponibles.</p></div>
+  </div>
+  <span class="slide-num">Diapositiva 2 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-a">MIEMBRO A</span>
+  <h2>Escenario Base de Datos</h2>
+  <p>Trabajamos sobre tres tablas relacionadas (<code>estudiantes</code>, <code>libros</code>, <code>prestamos</code>) enfocándonos en el caso de estudio:</p>
+  <table>
+    <tr><th>Entidad</th><th>ID</th><th>Detalle Principal</th><th>Estado Inicial</th></tr>
+    <tr><td>Estudiante</td><td>1</td><td>Ana Torres (Carrera: Sistemas)</td><td>Prestataria activa</td></tr>
+    <tr><td>Libro</td><td>101</td><td>Introducción a SQL (Tecnología)</td><td><span class="highlight">2 ejemplares disponibles</span></td></tr>
+    <tr><td>Préstamo</td><td>1</td><td>Préstamo: 2026-11-10 | Límite: 2026-11-17</td><td><code>fecha_devolucion = NULL</code> (Activo)</td></tr>
+  </table>
+  <span class="slide-num">Diapositiva 3 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-a">MIEMBRO A</span>
+  <h2>Paso 1: Identificar el Préstamo Antes de la Devolución</h2>
+  <pre>SELECT p.id_prestamo,
+       CASE WHEN p.fecha_devolucion IS NULL THEN 'Activo' ELSE 'Devuelto' END AS estado,
+       l.titulo, l.disponibles
+FROM prestamos AS p
+JOIN libros AS l ON p.id_libro = l.id_libro
+WHERE p.id_prestamo = 1;</pre>
+  <table>
+    <tr><th>id_prestamo</th><th>estado</th><th>titulo</th><th>disponibles</th></tr>
+    <tr><td>1</td><td><span class="highlight">Activo</span></td><td>Introducción a SQL</td><td>2</td></tr>
+  </table>
+  <span class="slide-num">Diapositiva 4 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-b">MIEMBRO B</span>
+  <h2>Paso 2A: Actualizar Préstamo dentro de una Transacción</h2>
+  <pre>BEGIN TRANSACTION;
+
+UPDATE prestamos
+SET fecha_devolucion = '2026-11-20'
+WHERE id_prestamo = 1
+  AND fecha_devolucion IS NULL;
+
+SELECT changes() AS filas_actualizadas;</pre>
+  <ul>
+    <li><strong>BEGIN TRANSACTION:</strong> Aísla los cambios hasta confirmar o deshacer.</li>
+    <li><strong>AND fecha_devolucion IS NULL:</strong> Evita volver a registrar un préstamo ya devuelto.</li>
+    <li><strong>SELECT changes():</strong> Devuelve <span class="highlight">1</span>, confirmando que exactamente 1 fila fue actualizada.</li>
+  </ul>
+  <span class="slide-num">Diapositiva 5 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-b">MIEMBRO B</span>
+  <h2>Paso 2B: Incrementar Ejemplares Disponibles</h2>
+  <pre>UPDATE libros
+SET disponibles = disponibles + 1
+WHERE id_libro = 101;
+
+SELECT p.id_prestamo, p.fecha_devolucion, l.titulo, l.disponibles
+FROM prestamos AS p
+JOIN libros AS l ON p.id_libro = l.id_libro
+WHERE p.id_prestamo = 1;</pre>
+  <table>
+    <tr><th>id_prestamo</th><th>fecha_devolucion</th><th>titulo</th><th>disponibles (Temporal)</th></tr>
+    <tr><td>1</td><td>2026-11-20</td><td>Introducción a SQL</td><td><span class="highlight">3 ejemplares</span></td></tr>
+  </table>
+  <span class="slide-num">Diapositiva 6 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-c">MIEMBRO C</span>
+  <h2>Análisis Técnico: SQLite vs SQL Server</h2>
+  <ul>
+    <li><span class="warn">Error Mensaje 195 en SQL Server:</span> <code>'changes' no es un nombre de función integrada reconocido</code>.</li>
+    <li><strong>Causa:</strong> <code>changes()</code> es una función nativa de <strong>SQLite</strong>; en SQL Server su equivalente es <code>@@ROWCOUNT</code>.</li>
+    <li><strong>Buenas prácticas aplicadas:</strong> Usar alias alfabéticos (<code>AS l</code> en lugar de <code>AS 1</code>) y ejecutar el bloque dentro de la base de datos del proyecto y en una misma sesión abierta.</li>
+  </ul>
+  <span class="slide-num">Diapositiva 7 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-c">MIEMBRO C</span>
+  <h2>Paso 3: Reversión con ROLLBACK y Estado Final</h2>
+  <pre>ROLLBACK;
+
+SELECT p.id_prestamo,
+       CASE WHEN p.fecha_devolucion IS NULL THEN 'Activo' ELSE 'Devuelto' END AS estado,
+       p.fecha_devolucion, l.titulo, l.disponibles
+FROM prestamos AS p JOIN libros AS l ON p.id_libro = l.id_libro
+WHERE p.id_prestamo = 1;</pre>
+  <table>
+    <tr><th>id_prestamo</th><th>estado</th><th>fecha_devolucion</th><th>titulo</th><th>disponibles (Final)</th></tr>
+    <tr><td>1</td><td><span class="highlight">Activo</span></td><td>NULL</td><td>Introducción a SQL</td><td><span class="highlight">2 ejemplares</span></td></tr>
+  </table>
+  <span class="slide-num">Diapositiva 8 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-c">MIEMBRO C</span>
+  <h2>Conclusiones Clave</h2>
+  <ul>
+    <li><strong>Atomicidad:</strong> Las transacciones garantizan que la devolución y el ajuste de stock funcionen como una sola operación indivisible.</li>
+    <li><strong>Control de filas:</strong> Validar <code>changes() = 1</code> evita incrementar el stock por error.</li>
+    <li><strong>Seguridad con ROLLBACK:</strong> Permite revertir múltiples cambios sin corromper la base de datos.</li>
+    <li><strong>Sesión continua:</strong> No debe cerrarse la conexión entre <code>BEGIN TRANSACTION</code> y <code>ROLLBACK</code>.</li>
+  </ul>
+  <span class="slide-num">Diapositiva 9 / 10</span>
+</div>
+
+<div class="slide">
+  <span class="badge miembro-c">MIEMBRO C</span>
+  <h1>Demostración en R Shiny y GitHub</h1>
+  <p style="font-size: 1.4rem;">Proyecto completo disponible en el repositorio del Grupo 6 (Script SQL + App Shiny + Diapositivas).</p>
+  <div class="card" style="margin-top: 30px;">
+    <h3>Flujo en Vivo (app.R)</h3>
+    <p>1. Iniciar Transacción &rarr; 2. Registrar Devolución (Stock sube a 3) &rarr; 3. Ejecutar ROLLBACK (Stock vuelve a 2).</p>
+  </div>
+  <p style="margin-top: 36px; color: #38bdf8; font-weight: bold;">¡Muchas gracias por su atención!</p>
+  <span class="slide-num">Diapositiva 10 / 10</span>
+</div>
+
+<div class="controls">
+  <span style="color:#94a3b8; font-size:0.9rem;">Usa las flechas &larr; &rarr; o los botones para navegar | F11 Pantalla completa</span>
+  <div>
+    <button onclick="prevSlide()">&larr; Anterior</button>
+    <button onclick="nextSlide()">Siguiente &rarr;</button>
+  </div>
+</div>
+
+<script>
+  let current = 0;
+  const slides = document.querySelectorAll('.slide');
+  function showSlide(n) {
+    slides[current].classList.remove('active');
+    current = (n + slides.length) % slides.length;
+    slides[current].classList.add('active');
+  }
+  function nextSlide() { showSlide(current + 1); }
+  function prevSlide() { showSlide(current - 1); }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ') nextSlide();
+    if (e.key === 'ArrowLeft') prevSlide();
+  });
+</script>
+</body>
+</html>
